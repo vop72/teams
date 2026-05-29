@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Деление на команды</title>
+<style>
+  :root{
+    --bg:#0f1419; --card:#1a212b; --card2:#222c38; --line:#2c3744;
+    --txt:#e6edf3; --mut:#8b97a6; --acc:#4f9cf9; --acc2:#3fb950;
+    --teamA:#4f9cf9; --teamB:#f78166; --gk:#d29922;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+    padding:24px;max-width:1100px;margin:0 auto;line-height:1.4}
+  h1{font-size:22px;margin:0 0 4px}
+  .sub{color:var(--mut);font-size:13px;margin-bottom:20px}
+  .wrap{display:grid;grid-template-columns:1fr;gap:20px}
+  @media(min-width:860px){.wrap{grid-template-columns:380px 1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .card h2{font-size:14px;text-transform:uppercase;letter-spacing:.5px;color:var(--mut);margin:0 0 12px}
+  /* player list */
+  .plist{display:flex;flex-direction:column;gap:4px;max-height:62vh;overflow-y:auto;padding-right:4px}
+  .prow{display:flex;align-items:center;gap:8px;background:var(--card2);border:1px solid transparent;
+    border-radius:8px;padding:6px 8px;font-size:14px}
+  .prow.on{border-color:var(--acc)}
+  .prow input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc);cursor:pointer;flex:none}
+  .pname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .prow input.rate{width:46px;background:var(--bg);border:1px solid var(--line);color:var(--txt);
+    border-radius:6px;padding:3px 4px;text-align:center;font-size:14px}
+  .gkbtn{flex:none;width:30px;height:26px;border-radius:6px;border:1px solid var(--line);
+    background:var(--bg);color:var(--mut);cursor:pointer;font-size:12px;font-weight:600}
+  .gkbtn.act{background:var(--gk);color:#1a1500;border-color:var(--gk)}
+  .del{flex:none;background:none;border:none;color:var(--mut);cursor:pointer;font-size:16px;padding:0 4px}
+  .del:hover{color:var(--teamB)}
+  /* add form */
+  .addrow{display:flex;gap:6px;margin-top:12px}
+  .addrow input[type=text]{flex:1;background:var(--bg);border:1px solid var(--line);color:var(--txt);
+    border-radius:8px;padding:8px}
+  .addrow input[type=number]{width:60px;background:var(--bg);border:1px solid var(--line);color:var(--txt);
+    border-radius:8px;padding:8px;text-align:center}
+  button.act{background:var(--acc);color:#06121f;border:none;border-radius:8px;padding:8px 14px;
+    font-weight:600;cursor:pointer;font-size:14px}
+  button.act:hover{filter:brightness(1.1)}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--mut);border-radius:8px;
+    padding:8px 12px;cursor:pointer;font-size:13px}
+  button.ghost:hover{border-color:var(--acc);color:var(--txt)}
+  .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+  .count{color:var(--mut);font-size:13px;margin-left:auto}
+  /* teams */
+  .teams{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:560px){.teams{grid-template-columns:1fr}}
+  .team{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .team.A{border-top:3px solid var(--teamA)}
+  .team.B{border-top:3px solid var(--teamB)}
+  .team h3{margin:0 0 4px;font-size:16px}
+  .team .stat{color:var(--mut);font-size:12px;margin-bottom:10px}
+  .team ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+  .team li{display:flex;justify-content:space-between;background:var(--bg);border-radius:6px;
+    padding:6px 10px;font-size:14px}
+  .team li .r{color:var(--mut);font-variant-numeric:tabular-nums}
+  .gktag{color:var(--gk);font-size:11px;font-weight:700;margin-left:6px}
+  .empty{color:var(--mut);font-size:14px;text-align:center;padding:40px 0}
+  .bench{margin-top:14px;background:var(--card2);border:1px solid var(--gk);border-radius:10px;
+    padding:12px 14px;font-size:15px}
+  .bench b{color:var(--gk)}
+  .hint{font-size:12px;color:var(--mut);margin-top:10px}
+</style>
+</head>
+<body>
+  <h1>⚽ Деление на команды</h1>
+  <div class="sub">Отметь, кто придёт — программа разделит на 2 равных состава по силе и количеству.</div>
+
+  <div class="wrap">
+    <!-- LEFT: players -->
+    <div class="card">
+      <h2>Игроки</h2>
+      <div class="bar" style="margin-bottom:10px">
+        <button class="ghost" onclick="setAll(true)">Отметить всех</button>
+        <button class="ghost" onclick="setAll(false)">Снять</button>
+        <span class="count" id="selCount">0 выбрано</span>
+      </div>
+      <div class="plist" id="plist"></div>
+      <div class="addrow">
+        <input type="text" id="newName" placeholder="Имя" onkeydown="if(event.key==='Enter')addPlayer()">
+        <input type="number" id="newRate" placeholder="6" min="1" max="10" step="0.5">
+        <button class="gkbtn" id="newGk" onclick="toggleNewGk()" title="Вратарь">ВР</button>
+        <button class="act" onclick="addPlayer()">+</button>
+      </div>
+      <div class="hint">Колонку с рейтингом и роль вратаря (ВР) можно менять прямо в списке. Всё сохраняется в этом файле.</div>
+    </div>
+
+    <!-- RIGHT: result -->
+    <div class="card">
+      <div class="bar">
+        <button class="act" onclick="split()">Разделить на команды</button>
+        <button class="ghost" onclick="split()">↻ Другой вариант</button>
+      </div>
+      <div id="result"><div class="empty">Отметь игроков и нажми «Разделить на команды».</div></div>
+    </div>
+  </div>
+
+<script>
+const DEFAULT = [
+  ["Олег",8],["Максим",10],["Корнел",6],["Ростислав",7],["Dmitrii",7],["Глеб",10],
+  ["Вячеслав Санду",7],["Кристиан",6],["Ремуз",8,true],["Юрий",6],["Иван",10],
+  ["Иван Иваныч",7],["Константин",10,true],["Аким",7],["Игорь",10],["Димасик",7],
+  ["Марит",10],["Iван",7],["Али",6],["Сергей",10],["Петя",9],["Алексей",9],
+  ["Сергей Лавриненко",6],["Петру",7],["Reza",9],["Дима Кравченко",9]
+].map((p,i)=>({id:i+1,name:p[0],rating:p[1],gk:!!p[2],sel:false}));
+
+let players = load();
+let newGkFlag = false;
+
+function load(){
+  try{ const s=localStorage.getItem('teamPlayers'); if(s) return JSON.parse(s); }catch(e){}
+  return JSON.parse(JSON.stringify(DEFAULT));
+}
+function save(){ try{ localStorage.setItem('teamPlayers',JSON.stringify(players)); }catch(e){} }
+
+function render(){
+  const list=document.getElementById('plist');
+  list.innerHTML='';
+  players.forEach(p=>{
+    const row=document.createElement('div');
+    row.className='prow'+(p.sel?' on':'');
+    row.innerHTML=`
+      <input type="checkbox" ${p.sel?'checked':''} onchange="toggleSel(${p.id})">
+      <span class="pname">${esc(p.name)}</span>
+      <input class="rate" type="number" min="1" max="10" step="0.5" value="${p.rating}" onchange="setRate(${p.id},this.value)">
+      <button class="gkbtn ${p.gk?'act':''}" onclick="toggleGk(${p.id})" title="Вратарь">ВР</button>
+      <button class="del" onclick="delPlayer(${p.id})" title="Удалить">✕</button>`;
+    list.appendChild(row);
+  });
+  document.getElementById('selCount').textContent = players.filter(p=>p.sel).length+' выбрано';
+  save();
+}
+function esc(s){return s.replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));}
+function toggleSel(id){const p=players.find(x=>x.id===id);p.sel=!p.sel;render();}
+function setRate(id,v){const p=players.find(x=>x.id===id);p.rating=parseFloat(v)||0;save();}
+function toggleGk(id){const p=players.find(x=>x.id===id);p.gk=!p.gk;render();}
+function setAll(v){players.forEach(p=>p.sel=v);render();}
+function toggleNewGk(){newGkFlag=!newGkFlag;document.getElementById('newGk').classList.toggle('act',newGkFlag);}
+function addPlayer(){
+  const name=document.getElementById('newName').value.trim();
+  const rate=parseFloat(document.getElementById('newRate').value)||6;
+  if(!name) return;
+  const id=Math.max(0,...players.map(p=>p.id))+1;
+  players.push({id,name,rating:rate,gk:newGkFlag,sel:true});
+  document.getElementById('newName').value='';
+  document.getElementById('newRate').value='';
+  newGkFlag=false;document.getElementById('newGk').classList.remove('act');
+  render();
+}
+function delPlayer(id){ players=players.filter(p=>p.id!==id); render(); }
+
+/* ---- алгоритм деления ---- */
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]];}return a;}
+function sum(a){return a.reduce((s,p)=>s+Number(p.rating),0);}
+function score(A,B){
+  const avgA=A.length?sum(A)/A.length:0, avgB=B.length?sum(B)/B.length:0;
+  const hi=a=>a.filter(p=>p.rating>=9).length;
+  const lo=a=>a.filter(p=>p.rating<=6).length;
+  return Math.abs(avgA-avgB)*1000 + Math.abs(hi(A)-hi(B))*6 + Math.abs(lo(A)-lo(B))*6;
+}
+function buildTeams(sel){
+  const N=sel.length, sizeA=Math.ceil(N/2), sizeB=N-sizeA;
+  const gks=sel.filter(p=>p.gk), oth=sel.filter(p=>!p.gk);
+  let best=null;
+  for(let it=0;it<40000;it++){
+    const A=[],B=[];
+    const sg=shuffle(gks.slice()), startA=Math.random()<0.5;
+    sg.forEach((g,i)=>{
+      const toA=(i%2===0)?startA:!startA;
+      if(toA&&A.length<sizeA)A.push(g);
+      else if(!toA&&B.length<sizeB)B.push(g);
+      else if(A.length<sizeA)A.push(g); else B.push(g);
+    });
+    for(const p of shuffle(oth.slice())){
+      if(A.length<sizeA&&B.length<sizeB){(Math.random()<0.5?A:B).push(p);}
+      else if(A.length<sizeA)A.push(p); else B.push(p);
+    }
+    const s=score(A,B);
+    if(best===null||s<best.s)best={A,B,s};
+  }
+  return best;
+}
+function pickBench(sel){
+  const r=sel.map(p=>p.rating).sort((a,b)=>a-b);
+  const n=r.length, median=(n%2)?r[(n-1)/2]:(r[n/2-1]+r[n/2])/2;
+  const pool=sel.filter(p=>!p.gk).length?sel.filter(p=>!p.gk):sel;
+  let minD=Infinity; pool.forEach(p=>{const d=Math.abs(p.rating-median);if(d<minD)minD=d;});
+  const cand=pool.filter(p=>Math.abs(p.rating-median)===minD);
+  return cand[Math.random()*cand.length|0];
+}
+function split(){
+  const sel=players.filter(p=>p.sel);
+  const res=document.getElementById('result');
+  if(sel.length<2){res.innerHTML='<div class="empty">Нужно отметить минимум 2 игроков.</div>';return;}
+  let pool=sel, bench=null;
+  if(sel.length%2===1){ bench=pickBench(sel); pool=sel.filter(p=>p!==bench); }
+  const {A,B}=buildTeams(pool);
+  const benchHTML = bench?`<div class="bench">⏳ В запасе: <b>${esc(bench.name)}</b></div>`:'';
+  res.innerHTML='<div class="teams">'+teamHTML('A','Команда 1',A)+teamHTML('B','Команда 2',B)+'</div>'+benchHTML+
+    `<div class="hint">Средний рейтинг: ${(sum(A)/A.length).toFixed(2)} vs ${(sum(B)/B.length).toFixed(2)}. Нажми «Другой вариант» для пересборки.</div>`;
+}
+function teamHTML(cls,title,team){
+  team=shuffle(team.slice());
+  const items=team.map(p=>`<li><span>${esc(p.name)}${p.gk?'<span class="gktag">ВР</span>':''}</span></li>`).join('');
+  return `<div class="team ${cls}"><h3>${title}</h3>
+    <div class="stat">${team.length} игроков · средний рейтинг ${(sum(team)/team.length).toFixed(2)}</div>
+    <ul>${items}</ul></div>`;
+}
+render();
+</script>
+</body>
+</html>
