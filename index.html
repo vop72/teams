@@ -55,7 +55,13 @@
   .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
   .count{color:var(--mut);font-size:13px;margin-left:auto}
   .teams{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-  @media(max-width:560px){.teams{grid-template-columns:1fr}}
+  .teams.t3{grid-template-columns:1fr 1fr 1fr}
+  @media(max-width:560px){.teams,.teams.t3{grid-template-columns:1fr}}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .segbtn{background:transparent;border:none;color:var(--mut);padding:8px 12px;cursor:pointer;font-size:13px}
+  .segbtn.on{background:var(--acc);color:#06121f;font-weight:600}
+  .segbtn:disabled{opacity:.4;cursor:not-allowed}
+  .team.C{border-top:3px solid var(--acc2)}
   .team{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:14px}
   .team.A{border-top:3px solid var(--teamA)}
   .team.B{border-top:3px solid var(--teamB)}
@@ -102,7 +108,11 @@
 
     <div class="card">
       <div class="bar">
-        <button class="act" onclick="split()">Разделить на команды</button>
+        <div class="seg">
+          <button id="seg2" class="segbtn on" onclick="setTeamCount(2)">2 команды</button>
+          <button id="seg3" class="segbtn" onclick="setTeamCount(3)" disabled>3 команды</button>
+        </div>
+        <button class="act" onclick="split()">Разделить</button>
         <button class="ghost" onclick="split()">↻ Другой вариант</button>
       </div>
       <div id="result"><div class="empty">Отметь игроков и нажми «Разделить на команды».</div></div>
@@ -152,7 +162,15 @@ function render(){
       <button class="del" onclick="delPlayer(${p.id})" title="Удалить">✕</button>`;
     list.appendChild(row);
   });
-  document.getElementById('selCount').textContent = players.filter(p=>p.sel).length+' выбрано';
+  const nSel=players.filter(p=>p.sel).length;
+  document.getElementById('selCount').textContent = nSel+' выбрано';
+  const s3=document.getElementById('seg3');
+  if(s3){
+    const ok=nSel>=18; s3.disabled=!ok; s3.title=ok?'':'Доступно при 18+ игроках';
+    if(!ok && teamCount===3){ teamCount=2; }
+    document.getElementById('seg2').classList.toggle('on',teamCount===2);
+    s3.classList.toggle('on',teamCount===3);
+  }
   save();
 }
 function esc(s){return s.replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));}
@@ -178,34 +196,36 @@ function delPlayer(id){ players=players.filter(p=>p.id!==id); render(); }
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]];}return a;}
 function avg(a,k){return a.length? a.reduce((s,p)=>s+Number(p[k]),0)/a.length : 0;}
 function fieldStrength(t){const f=t.filter(p=>!p.role);return avg(f,'def')+avg(f,'atk');}
-function buildTeams(sel){
-  const N=sel.length, sizeA=Math.ceil(N/2), sizeB=N-sizeA;
+function buildTeams(sel, T){
+  const N=sel.length;
+  // размеры команд: как можно равнее (напр. 20 на 3 → 7,7,6)
+  const sizes=[]; for(let i=0;i<T;i++) sizes.push(Math.floor(N/T)+(i<N%T?1:0));
   const keepers=sel.filter(p=>p.role), field=sel.filter(p=>!p.role);
   const K=keepers.length;
-  // вратари по командам поровну (для 2 вратарей — по одному)
-  let kA=Math.ceil(K/2), kB=K-kA;
-  if(kA>sizeA){kA=sizeA;kB=K-kA;}
-  if(kB>sizeB){kB=sizeB;kA=K-kB;}
-  const fieldA=sizeA-kA, fieldB=sizeB-kB;
-  // 1) ищем разбиение поля, где оборона и атака максимально ровные
+  // вратарей на команду: поровну (3 вратаря на 3 → по 1; 2 на 3 → две команды по 1)
+  const kSlots=new Array(T).fill(0);
+  for(let i=0;i<K;i++) kSlots[i%T]++;
+  for(let i=0;i<T;i++) if(kSlots[i]>sizes[i]) kSlots[i]=sizes[i];
+  const fieldSizes=sizes.map((s,i)=>s-kSlots[i]);
+  // 1) разбиение поля: минимизируем разброс средних по обороне и атаке
   let best=null;
+  const spread=g=>{const ds=g.map(x=>avg(x,'def')),as=g.map(x=>avg(x,'atk'));
+    return (Math.max(...ds)-Math.min(...ds))+(Math.max(...as)-Math.min(...as));};
   for(let it=0;it<40000;it++){
-    const f=shuffle(field.slice());
-    const FA=f.slice(0,fieldA), FB=f.slice(fieldA);
-    const s=Math.abs(avg(FA,'def')-avg(FB,'def'))+Math.abs(avg(FA,'atk')-avg(FB,'atk'));
-    if(best===null||s<best.s)best={FA,FB,s};
+    const f=shuffle(field.slice()), groups=[]; let idx=0;
+    for(let i=0;i<T;i++){ groups.push(f.slice(idx,idx+fieldSizes[i])); idx+=fieldSizes[i]; }
+    const s=spread(groups);
+    if(best===null||s<best.s)best={groups,s};
   }
-  // 2) вратари компенсируют: сильный — в более слабую по полю команду
-  const teamsArr=[
-    {players:best.FA.slice(), strength:avg(best.FA,'def')+avg(best.FA,'atk'), slots:kA, kc:0},
-    {players:best.FB.slice(), strength:avg(best.FB,'def')+avg(best.FB,'atk'), slots:kB, kc:0}
-  ];
+  // 2) вратари идут в команды с самым слабым полем (сильный вратарь — слабейшей)
+  const teamsArr=best.groups.map((g,i)=>({players:g.slice(),
+    strength:avg(g,'def')+avg(g,'atk'), slots:kSlots[i], kc:0}));
   const ks=keepers.slice().sort((a,b)=>Number(b.gks)-Number(a.gks));
   for(const k of ks){
     const cand=teamsArr.filter(t=>t.kc<t.slots).sort((a,b)=>a.strength-b.strength);
     const t=cand[0]; t.players.push(k); t.kc++; t.strength+=Number(k.gks);
   }
-  return {A:teamsArr[0].players, B:teamsArr[1].players};
+  return teamsArr.map(t=>t.players);
 }
 function benchVal(p){return (Number(p.def)+Number(p.atk))/2;}
 function pickBench(sel){
@@ -216,16 +236,23 @@ function pickBench(sel){
   const cand=pool.filter(p=>Math.abs(benchVal(p)-median)===minD);
   return cand[Math.random()*cand.length|0];
 }
+let teamCount = 2;
+function setTeamCount(t){ teamCount=t; render(); split(); }
 function split(){
   const sel=players.filter(p=>p.sel);
   const res=document.getElementById('result');
   if(sel.length<2){res.innerHTML='<div class="empty">Нужно отметить минимум 2 игроков.</div>';return;}
+  const T = teamCount;
   let pool=sel, bench=null;
-  if(sel.length%2===1){ bench=pickBench(sel); pool=sel.filter(p=>p!==bench); }
-  const {A,B}=buildTeams(pool);
+  if(T===2 && sel.length%2===1){ bench=pickBench(sel); pool=sel.filter(p=>p!==bench); }
+  const teams=buildTeams(pool, T);
+  const cls=['A','B','C'];
+  let html='<div class="teams t'+T+'">';
+  teams.forEach((t,i)=>html+=teamHTML(cls[i],'Команда '+(i+1),t));
+  html+='</div>';
   const benchHTML = bench?`<div class="bench">⏳ В запасе: <b>${esc(bench.name)}</b></div>`:'';
-  res.innerHTML='<div class="teams">'+teamHTML('A','Команда 1',A)+teamHTML('B','Команда 2',B)+'</div>'+benchHTML+
-    `<div class="hint">Поле (Об/Ат) делится максимально ровно, а сильный вратарь идёт в команду, которая слабее по полю — чтобы выровнять. «Другой вариант» — пересобрать.</div>`;
+  res.innerHTML=html+benchHTML+
+    `<div class="hint">Поле (Об/Ат) делится максимально ровно, а вратарь идёт в команду со слабейшим полем — для выравнивания. «Другой вариант» — пересобрать.</div>`;
 }
 function teamHTML(cls,title,team){
   const fld=team.filter(p=>!p.role), kp=team.filter(p=>p.role);
